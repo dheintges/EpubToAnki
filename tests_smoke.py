@@ -87,7 +87,12 @@ def make_pdf() -> bytes:
 
 
 class FakeAnki(BaseHTTPRequestHandler):
-    notes = {"run": {"Front": "run", "Back": "laufen"}, "hello": {"Front": "hello", "Back": "hallo"}}
+    notes = {
+        "run": {"Front": "run", "Back": "laufen"},
+        "hello": {"Front": "hello", "Back": "hallo"},
+        "politique": {"Front": "<div class=\"word\">politique</div><div>Vive la politique.</div>", "Back": "die Politik"},
+        "chat": {"Front": "le chat dort toute la journee", "Back": "die Katze schlaeft"},
+    }
     added = []
     queries = []
 
@@ -106,8 +111,12 @@ class FakeAnki(BaseHTTPRequestHandler):
             q = params["query"]
             self.queries.append(q)
             m = re.search(r'Front:"([^"]*)"', q)
-            word = m.group(1) if m else ""
-            result = [1000 + i for i, w in enumerate(self.notes) if w == word.lower()]
+            word = m.group(1).lower() if m else ""
+            result = []
+            for i, (key, note) in enumerate(self.notes.items()):
+                text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", note["Front"])).strip().lower()
+                if key == word or re.search(rf"(?<!\w){re.escape(word)}(?!\w)", text):
+                    result.append(1000 + i)
         elif action == "notesInfo":
             result = [
                 {"noteId": nid, "fields": {k: {"value": v} for k, v in self.notes[w].items()}}
@@ -231,6 +240,10 @@ async def test_anki():
     assert "deck:" not in FakeAnki.queries[-1]
     res = await client.check_words([("run", ""), ("zzz", "")], "Front", "Back", deck="Default")
     assert res == {"run": True, "zzz": False}, res
+    assert await client.word_exists("politique", "", "Front", "Back", deck="Default") is True
+    assert await client.word_exists("vive", "", "Front", "Back", deck="Default") is False
+    assert await client.word_exists("le", "", "Front", "Back", deck="Default") is True
+    assert await client.word_exists("chat", "", "Front", "Back", deck="Default") is False
     added, errors = await client.add_words([("walk", "gehen"), ("swim", "schwimmen")], "Default", "Basic", "Front", "Back")
     assert added == 2 and not errors
     assert FakeAnki.added[0]["fields"] == {"Front": "walk", "Back": "gehen"}

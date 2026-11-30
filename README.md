@@ -60,6 +60,8 @@ Then open http://127.0.0.1:8080 in your browser.
 - In the app, pick your deck, note model (e.g. `Basic`), and which fields hold the
   word and the translation (defaults: `Front` / `Back`). The **2 · Check Anki** step
   searches only the selected deck (leave the deck empty to search all decks).
+  HTML in the front field is stripped before comparing, so decks whose front is a
+  template like `<div class="word">le</div>…` are matched correctly.
 
 ## Usage
 

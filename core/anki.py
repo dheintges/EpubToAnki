@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+from html import unescape
 from typing import Any
 
 import httpx
@@ -17,6 +19,23 @@ class AnkiUnavailableError(AnkiError):
 
 def _escape_query(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def _strip_html(value: str) -> str:
+    text = re.sub(r"<[^>]+>", " ", value)
+    return re.sub(r"\s+", " ", unescape(text)).strip().lower()
+
+
+def _front_matches(front_value: str, word_l: str) -> bool:
+    text = _strip_html(front_value)
+    if not text:
+        return False
+    if text == word_l:
+        return True
+    for cell in re.findall(r'class=["\']word["\'][^>]*>([^<]*)<', front_value, flags=re.IGNORECASE):
+        if _strip_html(cell) == word_l:
+            return True
+    return re.match(re.escape(word_l) + r"(?!\w)", text) is not None
 
 
 class AnkiClient:
@@ -67,9 +86,11 @@ class AnkiClient:
     async def word_exists(
         self, word: str, translation: str, front_field: str, back_field: str, deck: str | None = None
     ) -> bool:
-        """True if a note exists whose front field equals `word` (and back field
-        equals `translation` when a translation is given). When `deck` is given,
-        only notes in that deck are searched."""
+        """True if a note exists whose front field is `word`. HTML in the field is
+        stripped before comparing, so templates like <div class="word">word</div>
+        match too, as does a front text starting with the word. The back field must
+        equal `translation` when one is given. When `deck` is given, only that deck
+        is searched."""
         query = f'{front_field}:"{_escape_query(word)}"'
         if deck:
             query = f'deck:"{_escape_query(deck)}" ' + query
@@ -81,11 +102,11 @@ class AnkiClient:
         trans_l = translation.strip().lower()
         for note in infos:
             fields = note.get("fields", {})
-            front = fields.get(front_field, {}).get("value", "").strip().lower()
-            if front != word_l:
+            front = fields.get(front_field, {}).get("value", "")
+            if not _front_matches(front, word_l):
                 continue
             if trans_l:
-                back = fields.get(back_field, {}).get("value", "").strip().lower()
+                back = _strip_html(fields.get(back_field, {}).get("value", ""))
                 if back == trans_l:
                     return True
             else:
