@@ -62,7 +62,7 @@ Then open http://127.0.0.1:8080 in your browser.
 
 ## Usage
 
-1. Upload an eBook (or press **Load sample text** to try it out).
+1. Upload an eBook (.pdf / .epub / .txt).
 2. Adjust analysis options (drop proper nouns, min frequency, max words).
 3. Choose source/target language and translation provider.
 4. Press **1 · Analyze eBook**, then **2 · Translate**, then **3 · Check Anki**,

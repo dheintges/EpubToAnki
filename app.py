@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import inspect
 import io
 import traceback
 from collections import Counter
@@ -27,14 +28,6 @@ LANGUAGES = [
     "en", "de", "es", "fr", "it", "pt", "nl", "pl", "ru", "uk", "cs", "sv",
     "da", "fi", "no", "tr", "ar", "ja", "ko", "zh-CN", "hi", "id", "vi", "th",
 ]
-
-SAMPLE_TEXT = """The old man walked slowly along the river. He was thinking about his youth,
-when he ran every morning and swam in the cold water. Running had always been his
-favourite sport, but now his knees hurt. His grandchildren ran around him and laughed.
-"Why do you run so fast?" they asked. He smiled and said, "Because I still can."
-The sun set behind the hills, and the man went home. He cooked dinner, read a book,
-and thought about tomorrow. Tomorrow he would walk again, slowly but happily."""
-
 
 @dataclass
 class State:
@@ -106,29 +99,20 @@ async def load_file(name: str, data: bytes) -> None:
 
 
 def on_begin_upload(e) -> None:
-    log(f"Upload started: {e.name}")
+    log("Upload started")
 
 
 async def on_upload(e) -> None:
+    file = getattr(e, "file", None) or e.content
+    name = getattr(e, "name", None) or file.name
     try:
-        data = e.content.read()
-        await load_file(e.name, data)
+        data = file.read()
+        if inspect.isawaitable(data):
+            data = await data
+        await load_file(name, data)
     except Exception as exc:
-        log(f"Upload failed for {e.name}: {exc}\n{traceback.format_exc()}")
+        log(f"Upload failed for {name}: {exc}\n{traceback.format_exc()}")
         ui.notify(f"Upload failed: {exc}", type="negative", timeout=10000)
-
-
-def load_sample() -> None:
-    state.text = SAMPLE_TEXT
-    state.filename = "sample.txt"
-    state.counter.clear()
-    state.words = []
-    state.translations.clear()
-    state.anki.clear()
-    file_label.text = "Loaded: sample text (built-in)"
-    log("Loaded built-in sample text")
-    progress.value = 0
-    refresh_table()
 
 
 def refresh_models() -> None:
@@ -165,7 +149,7 @@ async def do_download_model() -> None:
 
 async def do_analyze() -> None:
     if not state.text:
-        ui.notify("Upload an eBook or load the sample text first.", type="warning")
+        ui.notify("Upload an eBook first.", type="warning")
         return
     set_busy(True)
     log("Analyzing text (tokenize + lemmatize with spaCy)...")
@@ -395,7 +379,6 @@ with ui.row().classes("w-full gap-4 items-start"):
             ui.upload(label="Upload eBook (.pdf/.epub/.txt)", auto_upload=True,
                       max_file_size=100 * 1024 * 1024, on_begin_upload=on_begin_upload,
                       on_upload=on_upload).classes("w-full")
-        ui.button("Load sample text", on_click=load_sample).props("outline")
 
         ui.separator()
         ui.label("2 · Analysis").classes("text-lg font-semibold")
