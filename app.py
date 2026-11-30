@@ -251,7 +251,11 @@ async def do_check_anki() -> None:
         refresh_table()
         return
     set_busy(True)
-    log("Checking which lemmas already exist in Anki (front field only)...")
+    deck = deck_select.value or None
+    if deck:
+        log(f"Checking which lemmas already exist in Anki deck {deck!r} (front field only)...")
+    else:
+        log("No deck selected — checking which lemmas already exist in Anki (all decks, front field only)...")
     progress.value = 0
     try:
         items = [(w, "") for w, _ in state.words]
@@ -259,7 +263,7 @@ async def do_check_anki() -> None:
         def on_progress(done: int, total: int) -> None:
             progress.value = done / total if total else 1
 
-        result = await anki.check_words(items, front_field.value, back_field.value, progress=on_progress)
+        result = await anki.check_words(items, front_field.value, back_field.value, deck=deck, progress=on_progress)
         state.anki.update({w: ("yes" if exists else "no") for w, exists in result.items()})
         state.words = [(w, c) for w, c in state.words if not result.get(w)]
         state.removed = sum(1 for exists in result.values() if exists)
@@ -349,7 +353,6 @@ async def refresh_anki_meta() -> None:
         if not model_select.value and models:
             model_select.value = "Basic" if "Basic" in models else models[0]
         fields = await anki.field_names(model_select.value)
-        field_select.options = fields
         if front_field.value not in fields and fields:
             front_field.value = fields[0]
         if back_field.value not in fields:
@@ -367,12 +370,10 @@ def on_model_change() -> None:
     async def update_fields():
         try:
             fields = await anki.field_names(model_select.value)
-            field_select.options = fields
             if front_field.value not in fields and fields:
                 front_field.value = fields[0]
             if back_field.value not in fields:
                 back_field.value = fields[1] if len(fields) > 1 else (fields[0] if fields else "")
-            field_select.update()
             front_field.update()
             back_field.update()
         except AnkiError:

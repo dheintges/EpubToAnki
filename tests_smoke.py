@@ -2,6 +2,7 @@
 import asyncio
 import io
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -88,6 +89,7 @@ def make_pdf() -> bytes:
 class FakeAnki(BaseHTTPRequestHandler):
     notes = {"run": {"Front": "run", "Back": "laufen"}, "hello": {"Front": "hello", "Back": "hallo"}}
     added = []
+    queries = []
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -102,7 +104,9 @@ class FakeAnki(BaseHTTPRequestHandler):
             result = ["Front", "Back"]
         elif action == "findNotes":
             q = params["query"]
-            word = q.split(":", 1)[1].strip('"')
+            self.queries.append(q)
+            m = re.search(r'Front:"([^"]*)"', q)
+            word = m.group(1) if m else ""
             result = [1000 + i for i, w in enumerate(self.notes) if w == word.lower()]
         elif action == "notesInfo":
             result = [
@@ -218,11 +222,14 @@ async def test_anki():
     assert await client.ping() == 6
     assert await client.deck_names() == ["Default"]
     assert await client.field_names("Basic") == ["Front", "Back"]
-    assert await client.word_exists("run", "laufen", "Front", "Back") is True
-    assert await client.word_exists("run", "WRONG", "Front", "Back") is False
-    assert await client.word_exists("nonexistent", "", "Front", "Back") is False
+    assert await client.word_exists("run", "laufen", "Front", "Back", deck="Default") is True
+    assert 'deck:"Default"' in FakeAnki.queries[-1] and 'Front:"run"' in FakeAnki.queries[-1]
+    assert await client.word_exists("run", "WRONG", "Front", "Back", deck="Default") is False
+    assert await client.word_exists("nonexistent", "", "Front", "Back", deck="Default") is False
+    assert await client.word_exists("run", "", "Front", "Back", deck="Default") is True
     assert await client.word_exists("run", "", "Front", "Back") is True
-    res = await client.check_words([("run", ""), ("zzz", "")], "Front", "Back")
+    assert "deck:" not in FakeAnki.queries[-1]
+    res = await client.check_words([("run", ""), ("zzz", "")], "Front", "Back", deck="Default")
     assert res == {"run": True, "zzz": False}, res
     added, errors = await client.add_words([("walk", "gehen"), ("swim", "schwimmen")], "Default", "Basic", "Front", "Back")
     assert added == 2 and not errors

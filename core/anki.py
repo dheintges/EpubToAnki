@@ -65,11 +65,15 @@ class AnkiClient:
             return list(await self._invoke(client, "notesInfo", notes=note_ids))
 
     async def word_exists(
-        self, word: str, translation: str, front_field: str, back_field: str
+        self, word: str, translation: str, front_field: str, back_field: str, deck: str | None = None
     ) -> bool:
         """True if a note exists whose front field equals `word` (and back field
-        equals `translation` when a translation is given)."""
-        ids = await self.find_notes(f'"{front_field}:{_escape_query(word)}"')
+        equals `translation` when a translation is given). When `deck` is given,
+        only notes in that deck are searched."""
+        query = f'{front_field}:"{_escape_query(word)}"'
+        if deck:
+            query = f'deck:"{_escape_query(deck)}" ' + query
+        ids = await self.find_notes(query)
         if not ids:
             return False
         infos = await self.notes_info(ids)
@@ -111,12 +115,14 @@ class AnkiClient:
         items: list[tuple[str, str]],
         front_field: str,
         back_field: str,
+        deck: str | None = None,
         progress=None,
     ) -> dict[str, bool]:
-        """items: list of (word, translation). Returns {word: exists_in_anki}."""
+        """items: list of (word, translation). Returns {word: exists_in_anki}.
+        When `deck` is given, only notes in that deck are searched."""
         result: dict[str, bool] = {}
         for i, (word, translation) in enumerate(items):
-            result[word] = await self.word_exists(word, translation, front_field, back_field)
+            result[word] = await self.word_exists(word, translation, front_field, back_field, deck=deck)
             if progress:
                 progress(i + 1, len(items))
         return result

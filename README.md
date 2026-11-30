@@ -58,7 +58,8 @@ Then open http://127.0.0.1:8080 in your browser.
 - Anki must be running while you use steps 3–4. The app talks to AnkiConnect at
   `http://localhost:8765` from the Python backend, so no browser CORS config is needed.
 - In the app, pick your deck, note model (e.g. `Basic`), and which fields hold the
-  word and the translation (defaults: `Front` / `Back`).
+  word and the translation (defaults: `Front` / `Back`). The **2 · Check Anki** step
+  searches only the selected deck (leave the deck empty to search all decks).
 
 ## Usage
 
