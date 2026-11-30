@@ -221,6 +221,9 @@ async def test_anki():
     assert await client.word_exists("run", "laufen", "Front", "Back") is True
     assert await client.word_exists("run", "WRONG", "Front", "Back") is False
     assert await client.word_exists("nonexistent", "", "Front", "Back") is False
+    assert await client.word_exists("run", "", "Front", "Back") is True
+    res = await client.check_words([("run", ""), ("zzz", "")], "Front", "Back")
+    assert res == {"run": True, "zzz": False}, res
     added, errors = await client.add_words([("walk", "gehen"), ("swim", "schwimmen")], "Default", "Basic", "Front", "Back")
     assert added == 2 and not errors
     assert FakeAnki.added[0]["fields"] == {"Front": "walk", "Back": "gehen"}

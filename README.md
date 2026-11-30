@@ -8,12 +8,12 @@ Pipeline:
 1. **Read** the eBook — `.pdf` (pypdf), `.epub` (ebooklib), or plain `.txt`.
 2. **Tokenize + lemmatize** with spaCy — "running", "ran", "runs" all count as `run`.
 3. **Count** lemma frequencies (`collections.Counter`).
-4. **Translate** every unique word (Google Translate via `deep-translator`, free;
-   or DeepL with your API key).
-5. **Check Anki** via the [AnkiConnect](https://ankiweb.net/shared/info/2055492159)
-   add-on — words that already exist in your deck (same word *and* translation)
-   are filtered out.
-6. **Add** the remaining new words to Anki as flashcards, or export them as CSV.
+4. **Check Anki** via the [AnkiConnect](https://ankiweb.net/shared/info/2055492159)
+   add-on — lemmas whose front field already exists in your deck are removed from
+   the list. **Save missing lemmas** downloads the remaining sorted list as `.txt`.
+5. **Translate** the remaining missing words (Google Translate via
+   `deep-translator`, free; or DeepL with your API key).
+6. **Add** them to Anki as flashcards, or export them as CSV.
 
 ## Setup
 
@@ -23,7 +23,7 @@ python -m spacy download en_core_web_sm   # optional: the GUI can download model
 ```
 
 The app starts fine **without** any spaCy model installed — models are loaded
-lazily, only when you press *Analyze*. In the GUI (section **2 · Analysis**) you
+lazily, only when you press *Analyze*. In the GUI (section **Analysis**) you
 can pick any installed model or type a model name (e.g. `fr_core_news_sm` for
 French, `de_core_news_sm` for German) and press **Download model** to install it
 (`python -m spacy download <model>` runs in the background), then **Refresh
@@ -65,8 +65,10 @@ Then open http://127.0.0.1:8080 in your browser.
 1. Upload an eBook (.pdf / .epub / .txt).
 2. Adjust analysis options (drop proper nouns, min frequency, max words).
 3. Choose source/target language and translation provider.
-4. Press **1 · Analyze eBook**, then **2 · Translate**, then **3 · Check Anki**,
-   then **4 · Add new to Anki** — or just **Run all**.
+4. Press **1 · Analyze eBook**, then **2 · Check Anki** (words already in your deck
+   are removed from the list), optionally **Save missing lemmas** to download the
+   sorted missing list, then **3 · Translate**, then **4 · Add new to Anki** —
+   or just **Run all**.
 5. **Export CSV** downloads the final list of new words with counts and translations.
 
 ## Project layout

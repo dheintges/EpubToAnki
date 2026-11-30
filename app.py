@@ -37,6 +37,7 @@ class State:
     words: list[tuple[str, int]] = field(default_factory=list)
     translations: dict[str, str] = field(default_factory=dict)
     anki: dict[str, str] = field(default_factory=dict)  # word -> "yes"/"no"/"unknown"
+    removed: int = 0
     busy: bool = False
 
 
@@ -66,10 +67,9 @@ def refresh_table() -> None:
         })
     table.rows = rows
     table.update()
-    new_count = sum(1 for w, _ in state.words if state.anki.get(w) == "no")
     stats_label.text = (
-        f"{len(state.words)} unique lemmas · {sum(state.counter.values())} tokens · "
-        f"{len(state.translations)} translated · {new_count} new (not in Anki)"
+        f"{len(state.words)} missing lemmas · {state.removed} already in Anki · "
+        f"{sum(state.counter.values())} tokens · {len(state.translations)} translated"
     )
 
 
@@ -91,6 +91,7 @@ async def load_file(name: str, data: bytes) -> None:
     state.words = []
     state.translations.clear()
     state.anki.clear()
+    state.removed = 0
     file_label.text = f"Loaded: {name} ({len(data) / 1024:.0f} KB, {len(state.text)} chars)"
     log(f"Extracted {len(state.text)} characters from {name}")
     progress.value = 0
@@ -250,20 +251,24 @@ async def do_check_anki() -> None:
         refresh_table()
         return
     set_busy(True)
-    log("Checking words against Anki deck...")
+    log("Checking which lemmas already exist in Anki (front field only)...")
     progress.value = 0
     try:
-        items = [(w, state.translations.get(w, "")) for w, _ in state.words]
+        items = [(w, "") for w, _ in state.words]
 
         def on_progress(done: int, total: int) -> None:
             progress.value = done / total if total else 1
 
         result = await anki.check_words(items, front_field.value, back_field.value, progress=on_progress)
         state.anki.update({w: ("yes" if exists else "no") for w, exists in result.items()})
-        new_count = sum(1 for v in result.values() if not v)
-        log(f"Anki check done: {new_count} of {len(items)} words are new")
+        state.words = [(w, c) for w, c in state.words if not result.get(w)]
+        state.removed = sum(1 for exists in result.values() if exists)
+        for w, exists in result.items():
+            if exists:
+                state.translations.pop(w, None)
+        log(f"Anki check done: {state.removed} already in Anki, {len(state.words)} missing")
         refresh_table()
-        ui.notify(f"{new_count} new words not in Anki", type="positive")
+        ui.notify(f"{len(state.words)} missing lemmas ({state.removed} already in Anki)", type="positive")
     except AnkiError as exc:
         log(f"Anki check failed: {exc}")
         ui.notify(str(exc), type="negative")
@@ -274,7 +279,7 @@ async def do_check_anki() -> None:
 async def do_add_to_anki() -> None:
     new_items = [(w, state.translations.get(w, "")) for w, _ in state.words if state.anki.get(w) == "no"]
     if not new_items:
-        ui.notify("No new words to add — run '3. Check Anki' first.", type="warning")
+        ui.notify("No new words to add — run '2. Check Anki' first.", type="warning")
         return
     if not await anki_available():
         return
@@ -303,8 +308,19 @@ async def do_add_to_anki() -> None:
 async def run_all() -> None:
     await do_analyze()
     if state.words:
-        await do_translate()
         await do_check_anki()
+        if state.words:
+            await do_translate()
+
+
+def save_missing_lemmas() -> None:
+    if not state.words:
+        ui.notify("Nothing to save — run '1. Analyze' first.", type="warning")
+        return
+    words = sorted(w for w, _ in state.words)
+    content = "\n".join(words) + "\n"
+    ui.download(content.encode("utf-8"), "missing_lemmas.txt", media_type="text/plain")
+    log(f"Saved {len(words)} sorted missing lemmas to missing_lemmas.txt")
 
 
 def export_csv() -> None:
@@ -373,7 +389,7 @@ with ui.header().classes("items-center gap-4"):
 
 with ui.row().classes("w-full gap-4 items-start"):
     with ui.card().classes("w-96 shrink-0"):
-        ui.label("1 · Source eBook").classes("text-lg font-semibold")
+        ui.label("Source eBook").classes("text-lg font-semibold")
         file_label = ui.label("No file loaded").classes("text-sm opacity-70")
         with ui.row().classes("w-full"):
             ui.upload(label="Upload eBook (.pdf/.epub/.txt)", auto_upload=True,
@@ -381,7 +397,7 @@ with ui.row().classes("w-full gap-4 items-start"):
                       on_upload=on_upload).classes("w-full")
 
         ui.separator()
-        ui.label("2 · Analysis").classes("text-lg font-semibold")
+        ui.label("Analysis").classes("text-lg font-semibold")
         spacy_model_input = ui.input("spaCy model", value=DEFAULT_MODEL).classes("w-full")
         installed_select = ui.select([], label="Installed models (click to use)").classes("w-full")
 
@@ -401,7 +417,7 @@ with ui.row().classes("w-full gap-4 items-start"):
         max_words_input = ui.number("Max words (0 = all)", value=500, min=0, step=50).classes("w-full")
 
         ui.separator()
-        ui.label("3 · Translation").classes("text-lg font-semibold")
+        ui.label("Translation").classes("text-lg font-semibold")
         with ui.row().classes("w-full"):
             source_lang = ui.select(LANGUAGES, value="en", label="Source language").classes("w-1/2")
             target_lang = ui.select(LANGUAGES, value="de", label="Target language").classes("w-1/2")
@@ -410,7 +426,7 @@ with ui.row().classes("w-full gap-4 items-start"):
                                password_toggle_button=True).classes("w-full")
 
         ui.separator()
-        ui.label("4 · Anki (AnkiConnect)").classes("text-lg font-semibold")
+        ui.label("Anki (AnkiConnect)").classes("text-lg font-semibold")
         with ui.row().classes("w-full"):
             ui.button("Connect / refresh", on_click=refresh_anki_meta).props("outline size=sm")
         deck_select = ui.select([], label="Deck", with_input=True).classes("w-full")
@@ -424,9 +440,10 @@ with ui.row().classes("w-full gap-4 items-start"):
         with ui.row().classes("w-full gap-2"):
             step_buttons = [
                 ui.button("1 · Analyze eBook", on_click=do_analyze),
-                ui.button("2 · Translate", on_click=do_translate),
-                ui.button("3 · Check Anki", on_click=do_check_anki),
+                ui.button("2 · Check Anki", on_click=do_check_anki),
+                ui.button("3 · Translate", on_click=do_translate),
                 ui.button("4 · Add new to Anki", on_click=do_add_to_anki),
+                ui.button("Save missing lemmas", on_click=save_missing_lemmas).props("outline"),
                 ui.button("Run all", on_click=run_all).props("color=secondary"),
                 ui.button("Export CSV", on_click=export_csv).props("outline"),
             ]
